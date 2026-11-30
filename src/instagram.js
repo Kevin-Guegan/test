@@ -11,7 +11,10 @@ export async function getAccessToken(env) {
 
 async function graph(env, method, path, { params = {}, body } = {}) {
   const version = env.GRAPH_VERSION || "v23.0";
-  const url = new URL(`https://graph.instagram.com/${version}/${path}`);
+  // Connexion unifiée (recommandée par Meta) : graph.facebook.com.
+  // Ancienne connexion Instagram : graph.instagram.com.
+  const host = env.GRAPH_HOST || "graph.facebook.com";
+  const url = new URL(`https://${host}/${version}/${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
 
   if (isDryRun(env)) {
@@ -42,6 +45,9 @@ export function replyToComment(env, commentId, message) {
   return graph(env, "POST", `${commentId}/replies`, { params: { message } });
 }
 
+// Avec la connexion unifiée, les DM partent de l'ID du compte Instagram pro.
+const messagesPath = (env) => `${env.IG_USER_ID || "me"}/messages`;
+
 function buttonMessage(text, buttonLabel, url) {
   return {
     attachment: {
@@ -57,13 +63,13 @@ function buttonMessage(text, buttonLabel, url) {
 
 async function sendWithFallback(env, recipient, text, buttonLabel, url) {
   try {
-    return await graph(env, "POST", "me/messages", {
+    return await graph(env, "POST", messagesPath(env), {
       body: { recipient, message: buttonMessage(text, buttonLabel, url) },
     });
   } catch (err) {
     // Si le modèle à bouton est refusé, on envoie le lien en texte simple.
     await logEvent(env, "fallback", `Bouton refusé (${err.message}), envoi en texte`);
-    return graph(env, "POST", "me/messages", {
+    return graph(env, "POST", messagesPath(env), {
       body: { recipient, message: { text: `${text}\n\n${url}`.slice(0, 1000) } },
     });
   }
@@ -80,8 +86,10 @@ export function sendMessage(env, igUserId, text, buttonLabel, url) {
 }
 
 // Le jeton longue durée expire au bout de 60 jours : on le renouvelle chaque semaine.
+// (Inutile avec la connexion unifiée : le jeton utilisateur système n'expire jamais.)
 export async function refreshTokenIfNeeded(env) {
   if (isDryRun(env)) return;
+  if ((env.GRAPH_HOST || "graph.facebook.com") !== "graph.instagram.com") return;
   const last = Number((await getSetting(env, "token_refreshed_at")) || 0);
   const week = 7 * 24 * 3600 * 1000;
   if (Date.now() - last < week) return;
