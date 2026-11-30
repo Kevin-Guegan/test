@@ -24,7 +24,7 @@ FOLLOWUP_DELAY_HOURS = "4"
 OWNER_NAME = "Ton nom"
 CONTACT_EMAIL = "ton-email@exemple.com"
 # Optionnel : URL publique du worker (sinon déduite automatiquement).
-PUBLIC_URL = ""
+PUBLIC_URL = "https://mon-manychat.k-guegan8.workers.dev"
 
 # Secrets à définir avec `npx wrangler secret put NOM` (jamais dans ce fichier) :
 #   IG_ACCESS_TOKEN       jeton d'accès Instagram (généré dans l'appli Meta)
