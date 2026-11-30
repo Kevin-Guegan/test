@@ -1,0 +1,18 @@
+{
+  "name": "mon-manychat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bot Instagram commentaire -> réponse publique -> DM avec lien, sur Cloudflare Workers (API officielle Instagram).",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:local": "wrangler d1 execute mon_manychat --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute mon_manychat --remote --file=schema.sql",
+    "test:essai": "node scripts/test-essai.mjs",
+    "deploy": "wrangler deploy",
+    "dev:test": "wrangler dev --test-scheduled --var FOLLOWUP_DELAY_HOURS:0"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}
