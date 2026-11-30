@@ -150,7 +150,7 @@ export async function processComment(env, commentId) {
 }
 
 // La personne nous a écrit : la fenêtre de 24 h est ouverte (permet la relance).
-export async function handleIncomingMessage(env, { fromId, isEcho, text }) {
+export async function handleIncomingMessage(env, { fromId, isEcho, text, mid }) {
   if (!fromId || isEcho) return;
   // Demande de suppression des données (annoncée sur /data-deletion).
   if (normalize(text) === "supprimer") {
@@ -168,6 +168,39 @@ export async function handleIncomingMessage(env, { fromId, isEcho, text }) {
   )
     .bind(fromId, now(), now())
     .run();
+
+  // Mot-clé envoyé en DM : on répond avec le même message et le même bouton.
+  // (Autorisé par Instagram : la personne a écrit en premier, fenêtre de 24 h ouverte.)
+  if (!text) return;
+  const rule = await findRule(env, null, text);
+  if (!rule) return;
+  const id = `dm_${mid || crypto.randomUUID()}`;
+  const inserted = await env.DB.prepare(
+    `INSERT OR IGNORE INTO comments (comment_id, ig_user_id, media_id, text, rule_id, received_at, status)
+     VALUES (?, ?, 'DM', ?, ?, ?, 'queued')`
+  )
+    .bind(id, fromId, text, rule.id, now())
+    .run();
+  if (!inserted.meta.changes) return; // webhook en double
+  if ((await sendsLastHour(env)) >= Number(env.RATE_LIMIT_PER_HOUR || 700)) {
+    await setStatus(env, id, "error", "limite horaire atteinte");
+    return;
+  }
+  const token = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  try {
+    await sendMessage(env, fromId, rule.dm_text, rule.button_label, `${await publicUrl(env)}/r/${token}`);
+    await recordSend(env, "dm_reply");
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO links (token, comment_id, ig_user_id, rule_id, url, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(token, id, fromId, rule.id, rule.link, now()),
+      env.DB.prepare("UPDATE comments SET status = 'done', dm_at = ? WHERE comment_id = ?").bind(now(), id),
+    ]);
+    await logEvent(env, "dm", `Réponse au DM « ${text} » (mot-clé « ${rule.keyword} »)`);
+  } catch (err) {
+    await setStatus(env, id, "error", err.message);
+    await logEvent(env, "erreur", `Réponse au DM : ${err.message}`);
+  }
 }
 
 // Clic sur le bouton : on compte puis on redirige vers le vrai lien.

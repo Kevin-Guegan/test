@@ -102,6 +102,12 @@ check((await fetch(`${BASE}/dashboard`)).status === 401, "Tableau de bord proté
 await webhook(comment("c5", { id: "u3", name: "lea" }, "guide"));
 await webhook({ object: "instagram", entry: [{ id: "mon_compte", messaging: [{ sender: { id: "u3" }, recipient: { id: "mon_compte" }, timestamp: Date.now(), message: { mid: "m1", text: "merci !" } }] }] });
 await sleep(800);
+// 9b. Mot-clé envoyé en DM
+await webhook({ object: "instagram", entry: [{ id: "mon_compte", messaging: [{ sender: { id: "u4" }, recipient: { id: "mon_compte" }, timestamp: Date.now(), message: { mid: "m2", text: "Guide" } }] }] });
+await sleep(800);
+page = await dashboard();
+check(page.includes("Réponse au DM « Guide »"), "Mot-clé en DM → réponse avec le bouton");
+
 // Nécessite `wrangler dev --test-scheduled --var FOLLOWUP_DELAY_HOURS:0` (fait par npm run dev:test)
 r = await fetch(`${BASE}/__scheduled?cron=*/10+*+*+*+*`);
 if (r.ok) {

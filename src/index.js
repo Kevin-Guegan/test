@@ -52,6 +52,7 @@ async function processWebhook(env, payload) {
       await handleIncomingMessage(env, {
         fromId: m.sender?.id ? String(m.sender.id) : undefined,
         text: m.message?.text,
+        mid: m.message?.mid,
         isEcho: Boolean(m.message?.is_echo) || (ownId && String(m.sender?.id) === ownId),
       });
     }
