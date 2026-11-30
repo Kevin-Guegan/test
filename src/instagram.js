@@ -40,6 +40,21 @@ async function graph(env, method, path, { params = {}, body } = {}) {
   return { ok: true, data };
 }
 
+// Lecture simple du profil pour vérifier le jeton (fonctionne aussi en mode essai).
+export async function checkConnection(env) {
+  const token = await getAccessToken(env);
+  if (!token) return { ok: false, message: "IG_ACCESS_TOKEN manquant" };
+  const host = env.GRAPH_HOST || "graph.facebook.com";
+  const version = env.GRAPH_VERSION || "v23.0";
+  const id = env.IG_USER_ID || "me";
+  const url = new URL(`https://${host}/${version}/${id}`);
+  url.searchParams.set("fields", "id,username,name");
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, message: data?.error?.message || `HTTP ${res.status}` };
+  return { ok: true, message: `Connecté à @${data.username || data.name || data.id}` };
+}
+
 // Réponse publique sous le commentaire.
 export function replyToComment(env, commentId, message) {
   return graph(env, "POST", `${commentId}/replies`, { params: { message } });

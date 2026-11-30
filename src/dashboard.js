@@ -3,7 +3,8 @@
 
 import { layout, esc } from "./pages.js";
 import { handleComment, processComment } from "./bot.js";
-import { now } from "./db.js";
+import { now, logEvent } from "./db.js";
+import { checkConnection } from "./instagram.js";
 
 const html = (s, status = 200) => new Response(s, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 const fmt = (ms) =>
@@ -35,7 +36,7 @@ export async function handleDashboard(request, env, path) {
     // Bloque les formulaires envoyés depuis un autre site.
     const origin = request.headers.get("Origin");
     if (origin && origin !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
-    const form = await request.formData();
+    const form = await request.formData().catch(() => new FormData());
     const back = Response.redirect(new URL("/dashboard", request.url).toString(), 303);
 
     if (path === "/dashboard/rules") {
@@ -71,6 +72,11 @@ export async function handleDashboard(request, env, path) {
         .bind(String(form.get("comment_id")))
         .run();
       await processComment(env, String(form.get("comment_id")));
+      return back;
+    }
+    if (path === "/dashboard/check") {
+      const r = await checkConnection(env);
+      await logEvent(env, r.ok ? "connexion" : "erreur", r.ok ? r.message : `Connexion Instagram : ${r.message}`);
       return back;
     }
     if (path === "/dashboard/simulate") {
@@ -143,6 +149,8 @@ ${
   <div class="card stat"><b>${queued}</b><span>en file d'attente</span></div>
   <div class="card stat"><b>${errors}</b><span>erreurs</span></div>
 </div>
+
+<form method="post" action="/dashboard/check"><button>Vérifier la connexion Instagram</button></form>
 
 <h2>Mots-clés</h2>
 <div class="card scroll"><table><tr><th>Mot-clé</th><th>Post</th><th>DM</th><th>Lien</th><th>Comment.</th><th>Clics</th><th></th></tr>

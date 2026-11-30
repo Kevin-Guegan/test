@@ -83,6 +83,7 @@ export default {
     if (path === "/webhook" && request.method === "POST") {
       const raw = await request.text();
       if (!(await verifySignature(env, raw, request.headers.get("X-Hub-Signature-256")))) {
+        ctx.waitUntil(logEvent(env, "erreur", "Webhook refusé : signature invalide (vérifie IG_APP_SECRET)"));
         return new Response("Bad signature", { status: 401 });
       }
       let payload;
@@ -91,6 +92,11 @@ export default {
       } catch {
         return new Response("Bad JSON", { status: 400 });
       }
+      const fields = (payload.entry || []).flatMap((e) => [
+        ...(e.changes || []).map((c) => c.field),
+        ...(e.messaging || []).map(() => "messaging"),
+      ]);
+      ctx.waitUntil(logEvent(env, "webhook", `Reçu de Meta : ${fields.join(", ") || "vide"}`));
       // Meta attend une réponse rapide : on traite en arrière-plan.
       ctx.waitUntil(processWebhook(env, payload).catch((e) => logEvent(env, "erreur", `Webhook : ${e.message}`)));
       return new Response("EVENT_RECEIVED", { status: 200 });
