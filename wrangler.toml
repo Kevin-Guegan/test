@@ -14,7 +14,7 @@ database_id = "b3f68042-4341-4f65-82b4-aa5d495fb37a"
 
 [vars]
 # "true" = mode essai : rien n'est envoyé à Instagram, tout est simulé et journalisé.
-DRY_RUN = "true"
+DRY_RUN = "false"
 GRAPH_VERSION = "v27.0"
 # Connexion unifiée (recommandée) : graph.facebook.com ; ancienne connexion Instagram : graph.instagram.com
 GRAPH_HOST = "graph.facebook.com"
