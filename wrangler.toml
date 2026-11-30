@@ -9,8 +9,8 @@ crons = ["*/10 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "mon_manychat"
-# Remplace par l'id affiché par `npx wrangler d1 create mon_manychat`
-database_id = "00000000-0000-0000-0000-000000000000"
+# Base créée avec `npx wrangler d1 create mon_manychat`
+database_id = "b3f68042-4341-4f65-82b4-aa5d495fb37a"
 
 [vars]
 # "true" = mode essai : rien n'est envoyé à Instagram, tout est simulé et journalisé.
