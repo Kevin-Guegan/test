@@ -65,7 +65,7 @@ await webhook(comment("c1", { id: "u1", name: "marie" }, "Je veux le guide stp !
 await sleep(800);
 let page = await dashboard();
 check(page.includes("@marie") && page.includes("envoyé"), "Commentaire « guide » → réponse publique + DM");
-check(page.includes("/replies") && page.includes("me/messages"), "Journal du mode essai : réponse et DM prêts, rien n'est parti");
+check(page.includes("/replies") && page.includes("/messages"), "Journal du mode essai : réponse et DM prêts, rien n'est parti");
 
 // 5. Doublon de webhook et 2e commentaire de la même personne
 await webhook(comment("c1", { id: "u1", name: "marie" }, "Je veux le guide stp !"));
@@ -82,7 +82,7 @@ page = await dashboard();
 check(!page.includes("@paul") && !page.includes("@moi"), "Ignore les commentaires sans mot-clé et ceux du compte");
 
 // 7. Clic sur le bouton
-const token = page.match(/me\/messages[^<]*?\/r\/([a-f0-9]{16})/)?.[1];
+const token = page.match(/\/messages[^<]*?\/r\/([a-f0-9]{16})/)?.[1];
 check(Boolean(token), "Le DM contient un lien suivi");
 if (token) {
   r = await fetch(`${BASE}/r/${token}`, { redirect: "manual" });
