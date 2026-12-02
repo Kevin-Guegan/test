@@ -1,5 +1,0 @@
-# Copie ce fichier en .dev.vars pour le mode essai en local (jamais commité).
-WEBHOOK_VERIFY_TOKEN=essai-verify-token
-IG_APP_SECRET=essai-app-secret
-DASHBOARD_PASSWORD=essai
-IG_ACCESS_TOKEN=essai-token

@@ -1,18 +1,37 @@
 {
-  "name": "mon-manychat",
-  "version": "1.0.0",
+  "name": "fewchat",
   "private": true,
-  "description": "Bot Instagram commentaire -> réponse publique -> DM avec lien, sur Cloudflare Workers (API officielle Instagram).",
   "type": "module",
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "check": "node scripts/setup.mjs check",
+    "update": "git pull --ff-only && npm ci --no-audit --no-fund && node scripts/setup.mjs update",
+    "preview": "bash scripts/preview.sh",
     "dev": "wrangler dev",
-    "db:local": "wrangler d1 execute mon_manychat --local --file=schema.sql",
-    "db:remote": "wrangler d1 execute mon_manychat --remote --file=schema.sql",
-    "test:essai": "node scripts/test-essai.mjs",
     "deploy": "wrangler deploy",
-    "dev:test": "wrangler dev --test-scheduled --var FOLLOWUP_DELAY_HOURS:0"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "predeploy": "node scripts/setup.mjs preflight",
+    "postinstall": "node scripts/setup.mjs prepare"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "wrangler": "4.169.1"
+    "@cloudflare/workers-types": "^5.20261028.1",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5",
+    "wrangler": "^4.154.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "description": "Open-source, self-hosted Instagram DM automation: comment-to-DM and story automations, a flow builder, inbox and metrics",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jasonc00person/fewchat.git"
   }
 }
