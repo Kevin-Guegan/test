@@ -33,7 +33,7 @@
     const prov = (ad.providers || []).filter((p) => p.url && !p.expired);
     const list = prov.length ? prov : [{ url: `https://www.cadastre.com/annonces/${ad.id}`, publication_date: ad.publication_date }];
     const out = list.map((p) => ({ ...base, Prix: ad.price, 'Date de création': p.publication_date || ad.publication_date, "Lien de l'annonce": p.url, _ad: ad.id }));
-    const h = (ad.price_history || []).filter((x) => x && x.price > 0).sort((a, z) => String(a.date).localeCompare(String(z.date)));
+    const h = (ad.price_history || []).filter((x) => x && x.price > 0 && x.date).sort((a, z) => String(a.date).localeCompare(String(z.date)));
     if (h.length > 1 && h[0].price !== ad.price) {
       const first = list.reduce((a, p) => (String(p.publication_date) < String(a.publication_date) ? p : a), list[0]);
       out.push({ ...base, Prix: h[0].price, 'Date de création': h[0].date, "Lien de l'annonce": first.url, _ad: ad.id });

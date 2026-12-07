@@ -27,3 +27,4 @@
 .pige-arg { margin: 6px 0; padding: 8px; background: #dcefe9; border-radius: 8px; }
 .pige-det a { color: #0e6b5c; font-weight: 600; }
 .pige-foot { padding: 10px 12px; font-size: 11px; color: #5d6a63; }
+.pige-diag { border: 1px solid #dde2dc; background: #fff; border-radius: 6px; padding: 3px 8px; font: inherit; color: #0e6b5c; cursor: pointer; margin-bottom: 6px; }

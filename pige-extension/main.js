@@ -15,6 +15,38 @@
   const log = (...a) => console.debug('[Pige]', ...a);
 
   /* ---------- 1. Écoute des réponses de l'application (XHR et fetch) ---------- */
+  // Les annonces lues par l'extension (search/ids) n'ont pas forcément la même forme que celles de la liste :
+  // on accepte les deux écritures des champs et les dates en millisecondes.
+  const iso = (v) => (v == null || v === '' ? null : typeof v === 'number' ? new Date(v < 1e12 ? v * 1000 : v).toISOString() : String(v));
+  function normAd(a) {
+    if (!a || typeof a !== 'object') return null;
+    if (a.announce && typeof a.announce === 'object') a = { ...a.announce, ...a, announce: undefined };
+    const pick = (...k) => { for (const x of k) if (a[x] != null) return a[x]; return null; };
+    const id = pick('id', 'announceId', 'announce_id');
+    if (!id || typeof id === 'number') return null;
+    const hist = pick('price_history', 'priceHistory');
+    const prov = pick('providers');
+    return { ...a, id,
+      price: Number(pick('price')) || null,
+      precise_area: pick('precise_area', 'preciseArea', 'area'), precise_land_area: pick('precise_land_area', 'preciseLandArea', 'land_area', 'landArea'),
+      number_of_rooms: pick('number_of_rooms', 'numberOfRooms', 'rooms'), ad_type: pick('ad_type', 'adType', 'type'),
+      publication_date: iso(pick('publication_date', 'publicationDate', 'order_date', 'orderDate', 'creation')),
+      price_history: Array.isArray(hist) ? hist.map((h) => ({ price: Number(h.price), date: iso(h.date) })) : [],
+      providers: Array.isArray(prov) ? prov.map((x) => ({ ...x, url: x.url, expired: !!x.expired, publication_date: iso(x.publication_date ?? x.publicationDate) })) : [],
+      energy_rating: pick('energy_rating', 'energyRating'), kwhep_m2_an: pick('kwhep_m2_an', 'kwhepM2An'),
+      seller_type: pick('seller_type', 'sellerType'), has_swimming_pool: pick('has_swimming_pool', 'hasSwimmingPool'),
+      parking_count: pick('parking_count', 'parkingCount'), is_rent: pick('is_rent', 'isRent'), description: pick('description') || '' };
+  }
+  function addAds(items, fromApp) {
+    let n = 0;
+    for (const raw of items) {
+      const a = normAd(raw); if (!a) continue;
+      if (fromApp || !st.ads.has(a.id)) { st.ads.set(a.id, a); n++; }
+    }
+    return n;
+  }
+  const sample = (a) => { if (!a || typeof a !== 'object') return a; const o = {}; for (const [k, v] of Object.entries(a)) o[k] = k === 'description' ? String(v || '').slice(0, 40) : k === 'photos' ? (v || []).length : v; return o; };
+
   function onData(url, body) {
     let d;
     try { d = typeof body === 'string' ? JSON.parse(body) : body; } catch (e) { return; }
@@ -22,7 +54,8 @@
     const path = url.split('?')[0];
     if (url.includes(ANN + '/api/v2/search')) {
       const items = Array.isArray(d) ? d : (Array.isArray(d.content) ? d.content : []);
-      for (const a of items) if (a && a.id) st.ads.set(a.id, a);
+      if (items.length && !path.endsWith('/ids')) st.sampleApp = items[0];
+      addAds(items, !path.endsWith('/ids'));
       if (!path.endsWith('/ids')) {
         const page = /[?&]page=(\d+)/.exec(url);
         if (!page || page[1] === '0') st.listOrder = [];
@@ -86,8 +119,9 @@
         });
         if (!r.ok) { st.err = `cadastre.com a refusé la lecture des annonces (${r.status}).`; break; }
         const d = await r.json();
-        const items = Array.isArray(d) ? d : (d && Array.isArray(d.content) ? d.content : []);
-        for (const a of items) if (a && a.id) st.ads.set(a.id, a);
+        const items = Array.isArray(d) ? d : (d && Array.isArray(d.content) ? d.content : (d && typeof d === 'object' ? Object.values(d).find(Array.isArray) || [] : []));
+        if (!st.sampleIds) st.sampleIds = items.length ? items[0] : { vide: true, forme: Array.isArray(d) ? 'liste' : Object.keys(d || {}).join(',') };
+        st.idsRecus = (st.idsRecus || 0) + addAds(items, false);
         schedule();
         await new Promise((res) => setTimeout(res, 400));
       }
@@ -115,6 +149,8 @@
     const { rows, byUrl } = window.PigeAdapter.build(st.favs, st.ads);
     if (!rows.length) { st.biens = []; st.byAd = new Map(); render(); return; }
     const res = window.PigeEngine.analyse(rows, st.data.dvf, st.data.dpe, {}, new Date());
+    st.nan = res.biens.filter((b) => !Number.isFinite(b.score)).length;
+    res.biens = res.biens.filter((b) => Number.isFinite(b.score));
     st.byAd = new Map();
     for (const b of res.biens) {
       b.ids = [...new Set(b.annonces.map((a) => byUrl.get(a.url)).filter(Boolean))];
@@ -131,9 +167,24 @@
     if (!g || !g.Map || g.__pigeHooked) return !!(g && g.__pigeHooked);
     g.__pigeHooked = true;
     const Orig = g.Map;
-    function capture(m) { if (m && m instanceof Orig && st.map !== m) { st.map = m; attachOverlay(); } }
+    function capture(m) { if (m && m instanceof Orig && st.map !== m) { st.map = m; attachOverlay(); render(); } }
     class PigeMap extends Orig { constructor(...a) { super(...a); capture(this); } }
     try { g.Map = PigeMap; } catch (e) { /* lecture seule */ }
+    // Toute lecture ou écriture d'une propriété d'une carte (zoom, centre, limites) ou d'un objet posé dessus passe par là.
+    const MVC = g.MVCObject && g.MVCObject.prototype;
+    if (MVC) {
+      for (const k of ['get', 'set', 'setValues', 'notify']) {
+        const f = MVC[k]; if (typeof f !== 'function') continue;
+        MVC[k] = function (key, val) {
+          if (!st.map) { if (this instanceof Orig) capture(this); else if (val instanceof Orig) capture(val); else if (val && typeof val === 'object' && val.map instanceof Orig) capture(val.map); }
+          return f.apply(this, arguments);
+        };
+      }
+    }
+    for (const k of ['getBounds', 'getZoom', 'getCenter', 'setOptions', 'panTo', 'setCenter', 'setZoom', 'fitBounds', 'getProjection', 'getDiv']) {
+      const f = Orig.prototype[k]; if (typeof f !== 'function') continue;
+      Orig.prototype[k] = function () { if (!st.map) capture(this); return f.apply(this, arguments); };
+    }
     for (const k of ['Marker', 'Polygon', 'Polyline', 'Circle', 'Rectangle', 'GroundOverlay']) {
       const C = g[k]; if (!C || !C.prototype || !C.prototype.setMap) continue;
       const sm = C.prototype.setMap;
@@ -245,6 +296,7 @@
       panel.addEventListener('click', (e) => {
         const r = e.target.closest('.pige-row');
         if (r) { select(st.sel === r.dataset.k ? null : r.dataset.k, false); return; }
+        if (e.target.closest('.pige-diag')) { copyDiag(); return; }
         if (e.target.closest('.pige-toggle')) { st.open = !st.open; localStorage.setItem('pige.open', st.open ? '1' : '0'); render(); }
       });
       panel.addEventListener('change', (e) => {
@@ -266,7 +318,22 @@
       ${inList.length ? `<h4>Dans la liste affichée (${inList.length})</h4>${inList.map((b) => row(b)).join('')}` : ''}
       <h4>Tous les biens ≥ ${st.seuil} (${H.length})</h4>
       ${H.length ? H.map((b) => row(b)).join('') : '<div class="pige-st">Aucun bien à ce score pour l\'instant.</div>'}
-      <div class="pige-foot">Score de la Pige : prix vs ventes DVF voisines, ventes récentes à ce prix, ancienneté, baisse, DPE, atouts. Biens localisés de Vannes seulement.</div>`;
+      <div class="pige-foot"><button type="button" class="pige-diag">Copier le diagnostic</button> <span class="pige-diag-ok"></span><br>Score de la Pige : prix vs ventes DVF voisines, ventes récentes à ce prix, ancienneté, baisse, DPE, atouts. Biens localisés de Vannes seulement.</div>`;
+  }
+
+  function copyDiag() {
+    const sc = st.biens.map((b) => b.score).sort((a, z) => z - a);
+    const g = window.google && window.google.maps;
+    const d = {
+      version: '0.2.0', favoris: st.favs.length, annonces: st.ads.size, biens: st.biens.length, sansScore: st.nan || 0,
+      top: sc.slice(0, 15), auMoins80: sc.filter((x) => x >= 80).length, auMoins60: sc.filter((x) => x >= 60).length,
+      exemple: st.biens.slice(0, 3).map((b) => ({ score: b.score, prix: b.prix, surf: b.surf, ecart: b.ecart, jours: b.jours, liq: b.liquidite, baisse: b.baisse, sites: b.nbSites, dpe: b.dpe })),
+      connexion: !!st.auth, idsRecus: st.idsRecus || 0, erreur: st.err, carte: !!st.map, mapsVersion: g && g.version, mapsCles: g ? Object.keys(g).slice(0, 40) : null,
+      semantique: document.querySelectorAll('flt-semantics').length, annonceListe: sample(st.sampleApp), annonceIds: sample(st.sampleIds),
+    };
+    const t = JSON.stringify(d, null, 1);
+    const ok = panel.querySelector('.pige-diag-ok');
+    navigator.clipboard.writeText(t).then(() => { ok.textContent = 'Copié : collez-le à Claude.'; }, () => { console.log(t); ok.textContent = 'Copie refusée : voir la console (F12).'; });
   }
 
   /* ---------- démarrage ---------- */
