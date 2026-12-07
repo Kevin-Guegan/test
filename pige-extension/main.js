@@ -9,7 +9,7 @@
   const st = {
     favs: [], ads: new Map(), auth: null, biens: [], byAd: new Map(), listOrder: [],
     seuil: +(localStorage.getItem('pige.seuil') || 80), open: localStorage.getItem('pige.open') !== '0',
-    fiches: localStorage.getItem('pige.fiches') === '1',
+    fiches: localStorage.getItem('pige.fiches') !== '0',
     data: null, map: null, overlay: null, pending: new Set(), fetching: false, sel: null, err: '',
   };
   const log = (...a) => console.debug('[Pige]', ...a);
@@ -225,38 +225,73 @@
     }).join('');
   }
 
-  /* ---------- 6. Pastilles sur les fiches (optionnel) ----------
-     La liste est dessinée par Flutter dans un canvas : rien à quoi s'accrocher, sauf si on active
-     l'arbre d'accessibilité de Flutter, qui recrée chaque texte en élément invisible positionné. */
+  /* ---------- 6. Pastilles sur les fiches de la liste ----------
+     La liste est dessinée par Flutter dans un canvas. On active l'arbre d'accessibilité de Flutter,
+     qui recrée chaque texte et chaque bouton en élément invisible positionné : on y retrouve l'adresse
+     de chaque fiche, son bouton « Notes » et son étiquette d'état, et on pose la pastille dans le vide entre les deux. */
   function enableSemantics() {
     const ph = document.querySelector('flt-semantics-placeholder');
-    if (ph) ph.click();
+    if (ph) { ph.click(); ph.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); }
   }
   const normA = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const ETATS = /^(pas encore|prospection|en prospection|exclu|nos mandats|vendu|accord|estimation|a prospecter|a vendre|en cours)/;
+  function labelOf(n) {
+    const a = n.getAttribute('aria-label');
+    if (a) return a;
+    let t = '';
+    for (const c of n.childNodes) if (c.nodeType === 3 || (c.nodeType === 1 && c.tagName !== 'FLT-SEMANTICS' && !c.querySelector('flt-semantics'))) t += c.textContent;
+    return t;
+  }
   let ficheLayer = null;
+  st.diagFiches = {};
   function scanFiches() {
     if (!st.fiches) { if (ficheLayer) ficheLayer.innerHTML = ''; return; }
     if (!ficheLayer) { ficheLayer = document.createElement('div'); ficheLayer.className = 'pige-fiches'; document.body.appendChild(ficheLayer); }
-    const H = st.biens.filter(hot);
-    if (!H.length) { ficheLayer.innerHTML = ''; return; }
-    const keys = H.map((b) => ({ b, k: normA(b.adresse.replace(/\s*\d{5}.*$/, '')).slice(0, 22) })).filter((x) => x.k.length >= 8);
-    const nodes = document.querySelectorAll('flt-semantics, flt-semantics span, flt-semantics [aria-label]');
-    const out = [], seen = new Set();
-    for (const n of nodes) {
-      const t = normA((n.getAttribute && n.getAttribute('aria-label')) || (n.childElementCount ? '' : n.textContent));
-      if (t.length < 8) continue;
-      for (const { b, k } of keys) {
-        if (!t.includes(k)) continue;
-        const r = n.getBoundingClientRect();
-        if (r.width < 4 || r.bottom < 0 || r.top > innerHeight) continue;
-        const id = b.key + '@' + Math.round(r.top / 40);
-        if (seen.has(id)) continue; seen.add(id);
-        out.push(`<button type="button" class="pige-pin fiche" data-pige="${esc(b.key)}" style="left:${Math.round(r.left - 30)}px;top:${Math.round(r.top + r.height / 2)}px">${b.score}</button>`);
-      }
+    const host = document.querySelector('flt-semantics-host');
+    const els = host ? host.querySelectorAll('*') : [];
+    if (!els.length) { st.diagFiches = { noeuds: 0 }; ficheLayer.innerHTML = ''; if (!scanFiches.tries || scanFiches.tries++ < 20) { scanFiches.tries = scanFiches.tries || 1; enableSemantics(); } return; }
+    const items = [];
+    for (const n of els) {
+      const t = normA(labelOf(n)); if (!t) continue;
+      const r = n.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+      items.push({ t, r });
     }
+    const notes = items.filter((x) => x.t === 'notes');
+    const etats = items.filter((x) => ETATS.test(x.t) && x.t.length < 40);
+    const biens = st.biens.map((b) => ({ b, k: normA(b.adresse.replace(/\s*\d{5}.*$/, '')).slice(0, 22) })).filter((x) => x.k.length >= 8);
+    const out = [], used = new Set();
+    let trouves = 0;
+    for (const it of items) {
+      if (it.r.bottom < 0 || it.r.top > innerHeight) continue;
+      const m = biens.find((x) => it.t.includes(x.k)); if (!m) continue;
+      trouves++;
+      // le bouton « Notes » de la même fiche : à droite de l'adresse, à moins de 300 px en hauteur
+      let best = null;
+      for (const n of notes) { const dy = Math.abs(n.r.top - it.r.top); if (n.r.left > it.r.left && dy < 300 && (!best || dy < Math.abs(best.r.top - it.r.top))) best = n; }
+      const id = m.b.key + '@' + (best ? Math.round(best.r.top) : Math.round(it.r.top));
+      if (used.has(id)) continue; used.add(id);
+      let x, y, cls = '';
+      if (best) {
+        const et = etats.filter((e) => e.r.bottom <= best.r.top && best.r.top - e.r.bottom < 320 && Math.abs((e.r.left + e.r.width / 2) - (best.r.left + best.r.width / 2)) < 160)
+          .sort((a, z) => z.r.bottom - a.r.bottom)[0];
+        x = best.r.left + best.r.width / 2;
+        y = et ? (et.r.bottom + best.r.top) / 2 : best.r.top - 70;
+        cls = ' gap';
+      } else { x = it.r.left - 30; y = it.r.top + it.r.height / 2; }
+      const b = m.b, E = window.PigeEngine;
+      const hotCls = b.score >= st.seuil ? ' hot' : b.score >= 55 ? ' mid' : ' low';
+      const sub = E.isNum(b.ecart) ? `${E.pct(b.ecart)} · ${b.verdict}` : '';
+      out.push(`<button type="button" class="pige-card${cls}${hotCls}" data-pige="${esc(b.key)}" style="left:${Math.round(x)}px;top:${Math.round(y)}px" title="${esc(b.argument)}"><b>${b.score >= st.seuil ? '★ ' : ''}${b.score}</b><small>${esc(sub)}</small></button>`);
+    }
+    st.diagFiches = { noeuds: items.length, notes: notes.length, etats: etats.length, adressesTrouvees: trouves, exemplesTextes: items.slice(0, 25).map((x) => x.t.slice(0, 40)) };
     ficheLayer.innerHTML = out.join('');
   }
-  setInterval(() => { if (st.fiches) scanFiches(); }, 700);
+  setInterval(() => { if (st.fiches) scanFiches(); }, 400);
+  let raf = 0;
+  const soon = () => { if (st.fiches && !raf) raf = requestAnimationFrame(() => { raf = 0; scanFiches(); }); };
+  addEventListener('wheel', () => { soon(); setTimeout(soon, 120); setTimeout(soon, 300); }, { passive: true, capture: true });
+  addEventListener('pointerup', () => setTimeout(soon, 150), true);
+  addEventListener('resize', soon);
   document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('.pige-fiches [data-pige]'); if (el) { e.stopPropagation(); select(el.dataset.pige, false); } }, true);
 
   /* ---------- 7. Panneau ---------- */
@@ -279,7 +314,7 @@
       <div class="pige-kv"><span>Fiabilité</span><b>${esc(b.fiabilite)} · ${b.dvfN} ventes à ${b.dvfRayon === Infinity ? 'plus de 2 km' : b.dvfRayon + ' m'}</b></div>
       <div class="pige-kv"><span>En ligne</span><b>${b.jours} j${b.baisse >= 2 ? ` · baisse ${Math.round(b.baisse)} %` : ''} · ${b.nbSites} site${b.nbSites > 1 ? 's' : ''}</b></div>
       <div class="pige-kv"><span>État</span><b>${esc(b.etat)}</b></div>
-      <p class="pige-arg">${esc(b.argument)}</p>${liens}</div>`;
+      <p class="pige-arg">${esc(b.argument)}</p><div>${liens}</div></div>`;
   }
   function row(b, extra) {
     return `<button type="button" class="pige-row${st.sel === b.key ? ' sel' : ''}" data-k="${esc(b.key)}">
@@ -314,7 +349,7 @@
     panel.innerHTML = `<header><b>Pige Vannes</b><button type="button" class="pige-toggle" aria-label="Réduire">–</button></header>
       <div class="pige-st">${esc(status)}${st.err ? `<br><span class="pige-err">${esc(st.err)}</span>` : ''}</div>
       <div class="pige-opts"><label>Pastille à partir de <input id="pige-seuil" type="number" min="0" max="100" value="${st.seuil}"></label>
-      <label><input id="pige-fiches" type="checkbox"${st.fiches ? ' checked' : ''}> Pastilles sur les fiches (essai)</label></div>
+      <label><input id="pige-fiches" type="checkbox"${st.fiches ? ' checked' : ''}> Pastilles sur les fiches de la liste</label></div>
       ${inList.length ? `<h4>Dans la liste affichée (${inList.length})</h4>${inList.map((b) => row(b)).join('')}` : ''}
       <h4>Tous les biens ≥ ${st.seuil} (${H.length})</h4>
       ${H.length ? H.map((b) => row(b)).join('') : '<div class="pige-st">Aucun bien à ce score pour l\'instant.</div>'}
@@ -325,11 +360,11 @@
     const sc = st.biens.map((b) => b.score).sort((a, z) => z - a);
     const g = window.google && window.google.maps;
     const d = {
-      version: '0.2.0', favoris: st.favs.length, annonces: st.ads.size, biens: st.biens.length, sansScore: st.nan || 0,
+      version: '0.3.0', favoris: st.favs.length, annonces: st.ads.size, biens: st.biens.length, sansScore: st.nan || 0,
       top: sc.slice(0, 15), auMoins80: sc.filter((x) => x >= 80).length, auMoins60: sc.filter((x) => x >= 60).length,
       exemple: st.biens.slice(0, 3).map((b) => ({ score: b.score, prix: b.prix, surf: b.surf, ecart: b.ecart, jours: b.jours, liq: b.liquidite, baisse: b.baisse, sites: b.nbSites, dpe: b.dpe })),
       connexion: !!st.auth, idsRecus: st.idsRecus || 0, erreur: st.err, carte: !!st.map, mapsVersion: g && g.version, mapsCles: g ? Object.keys(g).slice(0, 40) : null,
-      semantique: document.querySelectorAll('flt-semantics').length, annonceListe: sample(st.sampleApp), annonceIds: sample(st.sampleIds),
+      fiches: st.diagFiches, annonceListe: sample(st.sampleApp), annonceIds: sample(st.sampleIds),
     };
     const t = JSON.stringify(d, null, 1);
     const ok = panel.querySelector('.pige-diag-ok');

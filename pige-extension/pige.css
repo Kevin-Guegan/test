@@ -28,3 +28,8 @@
 .pige-det a { color: #0e6b5c; font-weight: 600; }
 .pige-foot { padding: 10px 12px; font-size: 11px; color: #5d6a63; }
 .pige-diag { border: 1px solid #dde2dc; background: #fff; border-radius: 6px; padding: 3px 8px; font: inherit; color: #0e6b5c; cursor: pointer; margin-bottom: 6px; }
+.pige-card { position: fixed; pointer-events: auto; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 1px; min-width: 120px;
+  padding: 6px 12px; border-radius: 12px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; font: 600 12px/1.2 Inter, system-ui, sans-serif; }
+.pige-card b { font-size: 20px; } .pige-card small { font-size: 11px; font-weight: 500; white-space: nowrap; }
+.pige-card.hot { background: #1f8a4c; color: #fff; } .pige-card.mid { background: #fbf0d6; color: #7a5000; } .pige-card.low { background: #eef0ec; color: #5d6a63; }
+.pige-card:not(.gap) { transform: translate(-100%, -50%); min-width: 0; }
