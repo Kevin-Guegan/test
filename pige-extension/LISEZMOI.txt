@@ -1,0 +1,24 @@
+Pige Vannes pour cadastre.com
+=============================
+
+Installer (une seule fois)
+1. Dézippez ce dossier quelque part où il restera (ex. Documents).
+2. Dans Chrome, tapez chrome://extensions dans la barre d'adresse.
+3. En haut à droite, activez « Mode développeur ».
+4. Cliquez « Charger l'extension non empaquetée » et choisissez le dossier pige-extension.
+5. Ouvrez (ou rechargez) cadastre.com.
+
+Ce que ça fait
+- Sur la carte : une pastille verte ★ avec le score à côté de chaque bien localisé noté 80 ou plus.
+  Un clic ouvre le détail dans le panneau.
+- Panneau en bas à droite : les biens de la liste affichée qui passent le seuil, puis tous les biens ≥ 80,
+  avec l'écart au marché, l'estimation DVF et l'argument d'appel. Un clic sur une ligne centre la carte.
+- Le seuil (80) se change dans le panneau.
+- « Pastilles sur les fiches (essai) » tente de poser la pastille directement sur les fiches de la liste.
+
+Limites
+- Seuls les biens localisés (avec adresse et parcelle, dans « Ma prospection ») de Vannes sont notés :
+  ce sont les seuls que l'on peut comparer aux ventes DVF de la Pige.
+- Les ventes DVF et les DPE embarqués sont ceux de l'artefact Pige Vannes (ventes jusqu'au 30/06/2026).
+- Rien n'est envoyé ailleurs : le calcul se fait dans votre navigateur. L'extension lit seulement
+  les annonces de vos biens localisés sur cadastre.com, avec votre propre connexion.
