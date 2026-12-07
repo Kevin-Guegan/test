@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Pige Vannes pour cadastre.com",
+  "version": "0.3.0",
+  "description": "Affiche le score de la Pige Vannes (prix vs ventes DVF) sur la carte et les annonces de cadastre.com.",
+  "content_scripts": [
+    { "matches": ["https://www.cadastre.com/*"], "js": ["loader.js"], "run_at": "document_start" },
+    { "matches": ["https://www.cadastre.com/*"], "js": ["engine.js", "adapter.js", "main.js"], "css": ["pige.css"], "run_at": "document_start", "world": "MAIN" }
+  ],
+  "web_accessible_resources": [{ "resources": ["data/*.json"], "matches": ["https://www.cadastre.com/*"] }],
+  "icons": { "128": "icon.png" }
+}
