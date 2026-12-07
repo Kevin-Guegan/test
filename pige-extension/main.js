@@ -159,6 +159,7 @@
     st.biens = res.biens;
     render(); drawMap(); scanFiches();
   }
+  const lvl = (b) => (b.etat === 'Vendu' ? 'sold' : b.score >= st.seuil ? 'hot' : b.score >= 55 ? 'mid' : 'low');
   const hot = (b) => b.score >= st.seuil && b.etat !== 'Vendu' && !(b.achat && b.achat.cat === 'Vendu (acte DVF)');
 
   /* ---------- 5. Carte Google Maps ---------- */
@@ -218,10 +219,10 @@
     const o = st.overlay; if (!o || !o.div) return;
     const proj = o.getProjection(); if (!proj) return;
     const g = window.google.maps;
-    const L = st.biens.filter((b) => hot(b) && Number.isFinite(b.lat) && Number.isFinite(b.lon));
+    const L = st.biens.filter((b) => Number.isFinite(b.lat) && Number.isFinite(b.lon)).sort((a, z) => a.score - z.score); // les meilleurs dessinés par-dessus
     o.div.innerHTML = L.map((b) => {
       const p = proj.fromLatLngToDivPixel(new g.LatLng(b.lat, b.lon));
-      return `<button type="button" class="pige-pin${st.sel === b.key ? ' sel' : ''}" data-pige="${esc(b.key)}" style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px" title="Score Pige ${b.score} · ${esc(b.adresse)}">${b.score}</button>`;
+      return `<button type="button" class="pige-pin ${lvl(b)}${st.sel === b.key ? ' sel' : ''}" data-pige="${esc(b.key)}" style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px;z-index:${b.score}" title="Score Pige ${b.score} · ${esc(b.adresse)}">${b.score}</button>`;
     }).join('');
   }
 
@@ -341,14 +342,14 @@
     }
     const H = st.biens.filter(hot).sort((a, z) => z.score - a.score);
     const inList = [];
-    for (const id of st.listOrder) { const b = st.byAd.get(id); if (b && hot(b) && !inList.includes(b)) inList.push(b); }
+    for (const id of st.listOrder) { const b = st.byAd.get(id); if (b && !inList.includes(b)) inList.push(b); }
     const nLoc = st.favs.filter((f) => !f.announceOutdated && String(f.parcelNumber || '').startsWith('56260')).length;
     const status = !st.data ? 'Chargement des ventes DVF…' : !st.favs.length ? 'Ouvrez la carte ou la liste des annonces pour lancer l\'analyse.'
       : `${st.biens.length} biens localisés notés sur ${nLoc}${st.fetching ? ' · lecture des annonces…' : ''}${st.map ? '' : ' · carte pas encore détectée'}`;
     if (!st.open) { panel.innerHTML = `<button type="button" class="pige-toggle pige-mini">Pige <b>${H.length}</b></button>`; return; }
     panel.innerHTML = `<header><b>Pige Vannes</b><button type="button" class="pige-toggle" aria-label="Réduire">–</button></header>
       <div class="pige-st">${esc(status)}${st.err ? `<br><span class="pige-err">${esc(st.err)}</span>` : ''}</div>
-      <div class="pige-opts"><label>Pastille à partir de <input id="pige-seuil" type="number" min="0" max="100" value="${st.seuil}"></label>
+      <div class="pige-opts"><label>Vert (★) à partir de <input id="pige-seuil" type="number" min="0" max="100" value="${st.seuil}"></label>
       <label><input id="pige-fiches" type="checkbox"${st.fiches ? ' checked' : ''}> Pastilles sur les fiches de la liste</label></div>
       ${inList.length ? `<h4>Dans la liste affichée (${inList.length})</h4>${inList.map((b) => row(b)).join('')}` : ''}
       <h4>Tous les biens ≥ ${st.seuil} (${H.length})</h4>
@@ -360,7 +361,7 @@
     const sc = st.biens.map((b) => b.score).sort((a, z) => z - a);
     const g = window.google && window.google.maps;
     const d = {
-      version: '0.3.0', favoris: st.favs.length, annonces: st.ads.size, biens: st.biens.length, sansScore: st.nan || 0,
+      version: '0.4.0', favoris: st.favs.length, annonces: st.ads.size, biens: st.biens.length, sansScore: st.nan || 0,
       top: sc.slice(0, 15), auMoins80: sc.filter((x) => x >= 80).length, auMoins60: sc.filter((x) => x >= 60).length,
       exemple: st.biens.slice(0, 3).map((b) => ({ score: b.score, prix: b.prix, surf: b.surf, ecart: b.ecart, jours: b.jours, liq: b.liquidite, baisse: b.baisse, sites: b.nbSites, dpe: b.dpe })),
       connexion: !!st.auth, idsRecus: st.idsRecus || 0, erreur: st.err, carte: !!st.map, mapsVersion: g && g.version, mapsCles: g ? Object.keys(g).slice(0, 40) : null,
